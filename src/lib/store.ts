@@ -1,11 +1,12 @@
 import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import path from "node:path";
-import { LAYOUT_LIMITS, type Layout, type Question, type Settings, type SurveyResponse } from "./types";
+import { LAYOUT_LIMITS, PARTS_LIMITS, type Layout, type PartsTags, type Question, type Settings, type SurveyResponse } from "./types";
 
 // The systemd service points this at /var/lib/pit-display so data survives redeploys.
 const DATA_DIR = process.env.PIT_DATA_DIR ?? path.join(process.cwd(), "data");
 const SETTINGS_FILE = path.join(DATA_DIR, "settings.json");
 const RESPONSES_FILE = path.join(DATA_DIR, "survey-responses.json");
+const PARTS_TAGS_FILE = path.join(DATA_DIR, "parts-tags.json");
 export const LOGS_DIR = path.join(DATA_DIR, "logs");
 
 export const DEFAULT_QUESTIONS: Question[] = [
@@ -40,6 +41,8 @@ export const DEFAULT_SETTINGS: Settings = {
   robotSshPassword: "",
   robotWpilogDir: "",
   robotHootLogDir: "",
+  syncEnabled: true,
+  dbConnectionString: "",
 };
 
 const pct = (v: unknown, d: number) => {
@@ -104,6 +107,8 @@ export async function readSettings(): Promise<Settings> {
     robotSshPassword: typeof stored?.robotSshPassword === "string" ? stored.robotSshPassword : "",
     robotWpilogDir: typeof stored?.robotWpilogDir === "string" ? stored.robotWpilogDir : "",
     robotHootLogDir: typeof stored?.robotHootLogDir === "string" ? stored.robotHootLogDir : "",
+    syncEnabled: stored?.syncEnabled !== false,
+    dbConnectionString: typeof stored?.dbConnectionString === "string" ? stored.dbConnectionString : "",
   };
 }
 
@@ -118,4 +123,42 @@ export async function readResponses(): Promise<SurveyResponse[]> {
 
 export async function writeResponses(responses: SurveyResponse[]) {
   await writeJson(RESPONSES_FILE, responses);
+}
+
+export async function readPartsTags(): Promise<PartsTags> {
+  const stored = await readJson<PartsTags>(PARTS_TAGS_FILE);
+  return stored && typeof stored === "object" ? stored : {};
+}
+
+export async function writePartsTags(tags: PartsTags) {
+  await writeJson(PARTS_TAGS_FILE, tags);
+}
+
+/** Case-insensitively merges newly-typed tags into the vocabulary for (linkedQuestionId, value). */
+export async function addPartsTags(linkedQuestionId: string, value: string, newTags: string[]) {
+  if (!value || newTags.length === 0) return;
+  const tags = await readPartsTags();
+  const existing = tags[linkedQuestionId]?.[value] ?? [];
+  const seen = new Set(existing.map((t) => t.toLowerCase()));
+  const merged = [...existing];
+  for (const t of newTags) {
+    const trimmed = t.trim().slice(0, PARTS_LIMITS.maxTagLength);
+    if (!trimmed || seen.has(trimmed.toLowerCase())) continue;
+    seen.add(trimmed.toLowerCase());
+    merged.push(trimmed);
+  }
+  if (merged.length === existing.length) return;
+  tags[linkedQuestionId] ??= {};
+  tags[linkedQuestionId][value] = merged;
+  await writePartsTags(tags);
+}
+
+export async function deletePartsTag(linkedQuestionId: string, value: string, tag: string) {
+  const tags = await readPartsTags();
+  const existing = tags[linkedQuestionId]?.[value];
+  if (!existing) return;
+  tags[linkedQuestionId][value] = existing.filter((t) => t !== tag);
+  if (tags[linkedQuestionId][value].length === 0) delete tags[linkedQuestionId][value];
+  if (Object.keys(tags[linkedQuestionId]).length === 0) delete tags[linkedQuestionId];
+  await writePartsTags(tags);
 }

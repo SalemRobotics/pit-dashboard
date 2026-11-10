@@ -3,9 +3,18 @@
 import { randomUUID } from "node:crypto";
 import { revalidatePath } from "next/cache";
 import type { ActionState } from "@/components/action-form";
-import { clampLayout, readResponses, readSettings, writeResponses, writeSettings } from "@/lib/store";
+import {
+  addPartsTags,
+  clampLayout,
+  deletePartsTag as deletePartsTagFromStore,
+  readResponses,
+  readSettings,
+  writeResponses,
+  writeSettings,
+} from "@/lib/store";
 import { triggerTestAlert } from "@/lib/queue-monitor";
-import { isNameLikeLabel, LAYOUT_LIMITS, type Layout, type Question, type QuestionType } from "@/lib/types";
+import { syncSoon, testSyncConnection } from "@/lib/sync";
+import { isNameLikeLabel, LAYOUT_LIMITS, PARTS_LIMITS, type Layout, type Question, type QuestionType } from "@/lib/types";
 
 const fail = (message: string): ActionState => ({ ok: false, message });
 const ok = (message: string): ActionState => ({ ok: true, message });
@@ -73,7 +82,7 @@ export async function saveLayout(layout: Layout): Promise<void> {
   await writeSettings({ ...(await readSettings()), layout: clampLayout(layout) });
 }
 
-const QUESTION_TYPES: QuestionType[] = ["text", "longtext", "yesno", "choice"];
+const QUESTION_TYPES: QuestionType[] = ["text", "longtext", "yesno", "choice", "parts"];
 
 export async function saveSurveyQuestions(_prev: ActionState, fd: FormData): Promise<ActionState> {
   let raw: unknown;
@@ -84,6 +93,11 @@ export async function saveSurveyQuestions(_prev: ActionState, fd: FormData): Pro
   }
   if (!Array.isArray(raw)) return fail("Couldn't read the questions. Reload the page and try again.");
   if (raw.length > 30) return fail("A survey can have at most 30 questions.");
+
+  // Ids are resolved before validating links, so a "parts" field can reference a choice question
+  // that was just added in this same save (which may not have a stable id yet).
+  const ids = raw.map((q) => (typeof q?.id === "string" && /^[\w-]{1,40}$/.test(q.id) ? q.id : randomUUID()));
+  if (new Set(ids).size !== ids.length) return fail("Duplicate question found. Reload the page and try again.");
 
   const questions: Question[] = [];
   for (const [i, q] of raw.entries()) {
@@ -99,9 +113,17 @@ export async function saveSurveyQuestions(_prev: ActionState, fd: FormData): Pro
         ? q.options.map((o: unknown) => String(o).trim().slice(0, 100)).filter(Boolean).slice(0, 20)
         : [];
     if (type === "choice" && options.length < 2) return fail(`Question ${i + 1} needs at least two options.`);
-    const id = typeof q.id === "string" && /^[\w-]{1,40}$/.test(q.id) ? q.id : randomUUID();
-    if (questions.some((x) => x.id === id)) return fail("Duplicate question found. Reload the page and try again.");
-    questions.push({ id, label, type, required: Boolean(q.required), options });
+
+    let linkedQuestionId: string | undefined;
+    if (type === "parts") {
+      const linkIdx = raw.findIndex((_, j) => ids[j] === q.linkedQuestionId);
+      // Must come earlier in the list so it's answered by the time the parts field would show up.
+      if (linkIdx === -1 || linkIdx >= i || raw[linkIdx]?.type !== "choice")
+        return fail(`Question ${i + 1} ("${label}") needs to be linked to a multiple-choice question above it.`);
+      linkedQuestionId = ids[linkIdx];
+    }
+
+    questions.push({ id: ids[i], label, type, required: Boolean(q.required), options, linkedQuestionId });
   }
   await writeSettings({ ...(await readSettings()), questions });
   revalidatePath("/", "layout");
@@ -110,8 +132,40 @@ export async function saveSurveyQuestions(_prev: ActionState, fd: FormData): Pro
 
 export async function submitSurvey(_prev: ActionState, fd: FormData): Promise<ActionState> {
   const settings = await readSettings();
+  const submittedBy = str(fd.get("submittedBy")).slice(0, 80);
+  if (!submittedBy) return fail("Please enter your name.");
   const answers: { label: string; value: string }[] = [];
+  // Collected after validation passes, so a later required-field failure can't grow the
+  // vocabulary with tags from a report that never actually got sent.
+  const tagsToLearn: { linkedQuestionId: string; value: string; tags: string[] }[] = [];
+
   for (const q of settings.questions) {
+    if (q.type === "parts") {
+      // Contingent: only in play (and only required) once the question it depends on is
+      // answered — if that question is itself optional and left blank, this field never showed.
+      const linkedValue = str(fd.get(`q_${q.linkedQuestionId}`));
+      if (!linkedValue) {
+        answers.push({ label: q.label, value: "" });
+        continue;
+      }
+      let parsed: unknown;
+      try {
+        parsed = JSON.parse(str(fd.get(`q_${q.id}`)) || "[]");
+      } catch {
+        return fail(`Couldn't read “${q.label}”. Reload the page and try again.`);
+      }
+      const tags = Array.isArray(parsed)
+        ? [...new Set(parsed.map((t) => String(t).trim().slice(0, PARTS_LIMITS.maxTagLength)).filter(Boolean))].slice(
+            0,
+            PARTS_LIMITS.maxTags,
+          )
+        : [];
+      if (tags.length === 0 && q.required) return fail(`Please add at least one part for “${q.label}”.`);
+      if (tags.length > 0 && q.linkedQuestionId) tagsToLearn.push({ linkedQuestionId: q.linkedQuestionId, value: linkedValue, tags });
+      answers.push({ label: q.label, value: tags.join(", ") });
+      continue;
+    }
+
     const value = str(fd.get(`q_${q.id}`)).slice(0, 2000);
     if (!value) {
       if (q.required) return fail(`Please answer “${q.label}”.`);
@@ -128,12 +182,16 @@ export async function submitSurvey(_prev: ActionState, fd: FormData): Promise<Ac
   responses.unshift({
     id: randomUUID(),
     submittedAt: new Date().toISOString(),
-    submittedBy: str(fd.get("submittedBy")).slice(0, 80),
+    submittedBy,
     eventName: settings.eventName,
     answers,
   });
   await writeResponses(responses.slice(0, 1000));
+  for (const t of tagsToLearn) await addPartsTags(t.linkedQuestionId, t.value, t.tags);
   revalidatePath("/survey/responses");
+  // Fire-and-forget: the report is already saved locally, so the slow part (writing to the
+  // external database) never delays the "report sent" response the pit crew sees.
+  syncSoon();
   return ok("Report sent. The pit crew will see it right away.");
 }
 
@@ -192,4 +250,31 @@ export async function saveRobotSettings(_prev: ActionState, fd: FormData): Promi
   });
   revalidatePath("/", "layout");
   return ok("Robot connection settings saved.");
+}
+
+export async function deletePartsTag(_prev: ActionState, fd: FormData): Promise<ActionState> {
+  const linkedQuestionId = str(fd.get("linkedQuestionId"));
+  const value = str(fd.get("value"));
+  const tag = str(fd.get("tag"));
+  if (!linkedQuestionId || !value || !tag) return fail("Couldn't read which tag to remove. Reload the page and try again.");
+  await deletePartsTagFromStore(linkedQuestionId, value, tag);
+  revalidatePath("/settings");
+  return ok(`Removed “${tag}”.`);
+}
+
+export async function saveSyncSettings(_prev: ActionState, fd: FormData): Promise<ActionState> {
+  const current = await readSettings();
+  const newConnectionString = str(fd.get("dbConnectionString"));
+  const dbConnectionString =
+    str(fd.get("clearDbConnectionString")) === "on" ? "" : newConnectionString || current.dbConnectionString;
+  await writeSettings({ ...current, syncEnabled: fd.get("syncEnabled") !== null, dbConnectionString });
+  revalidatePath("/settings");
+  return ok("Sync settings saved.");
+}
+
+export async function testDbConnection(): Promise<ActionState> {
+  const settings = await readSettings();
+  if (!settings.dbConnectionString) return fail("Paste a connection string and save before testing.");
+  const result = await testSyncConnection(settings.dbConnectionString);
+  return result.ok ? ok(result.message) : fail(result.message);
 }

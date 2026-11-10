@@ -5,7 +5,8 @@ import { Badge, Card, Container, Field, PageHeader, inputClass } from "@/compone
 import { getQueueState } from "@/lib/queue-monitor";
 import { getRobotLogState } from "@/lib/robot-logs";
 import { getStreamStatus } from "@/lib/stream-detect";
-import { readSettings } from "@/lib/store";
+import { readPartsTags, readSettings } from "@/lib/store";
+import { getSyncStatus } from "@/lib/sync";
 import { LAYOUT_LIMITS } from "@/lib/types";
 import {
   saveClockSettings,
@@ -14,9 +15,12 @@ import {
   saveQueueSettings,
   saveRobotSettings,
   saveSurveyQuestions,
+  saveSyncSettings,
+  testDbConnection,
   testQueueAlert,
 } from "../actions";
 import { ClockAlarmFields } from "./clock-alarm-fields";
+import { PartsTagsFields } from "./parts-tags-fields";
 import { QueueAlertFields } from "./queue-alert-fields";
 import { QuestionEditor } from "./question-editor";
 
@@ -24,7 +28,7 @@ export const metadata = { title: "Settings" };
 
 export default async function SettingsPage() {
   await connection();
-  const settings = await readSettings();
+  const [settings, partsTags] = await Promise.all([readSettings(), readPartsTags()]);
   const hasTbaKey = Boolean(settings.tbaApiKey);
   const stream = await getStreamStatus();
   const checkClass =
@@ -32,6 +36,8 @@ export default async function SettingsPage() {
   const queue = getQueueState();
   const robotLog = getRobotLogState();
   const hasRobotPassword = Boolean(settings.robotSshPassword);
+  const sync = getSyncStatus();
+  const hasDbConnectionString = Boolean(settings.dbConnectionString);
   const { streamWidth: w, streamHeight: h } = LAYOUT_LIMITS;
 
   return (
@@ -395,6 +401,7 @@ export default async function SettingsPage() {
           actions={
             <SurveyDialog
               questions={settings.questions}
+              partsTags={partsTags}
               eventName={settings.eventName}
               label="Preview survey"
               variant="ghost"
@@ -405,6 +412,87 @@ export default async function SettingsPage() {
           <ActionForm action={saveSurveyQuestions} submitLabel="Save survey questions" pendingLabel="Saving…">
             <QuestionEditor initial={settings.questions} />
           </ActionForm>
+        </Card>
+
+        <Card
+          title="Parts vocabulary"
+          description="Tags collected from the Parts field on repair reports. Remove a stray or misspelled one here."
+        >
+          <PartsTagsFields partsTags={partsTags} questions={settings.questions} />
+        </Card>
+
+        <Card
+          title="Sync survey results"
+          description="Mirror repair reports to a database in the background, so you have a history across events for building reports/dashboards later. Sending a report never waits on this."
+        >
+          <ActionForm action={saveSyncSettings} submitLabel="Save sync settings" pendingLabel="Saving…">
+            <div className="grid gap-4">
+              <div>
+                <label className="flex items-center gap-2 text-sm text-ink">
+                  <input type="checkbox" name="syncEnabled" defaultChecked={settings.syncEnabled} className={checkClass} />
+                  Sync reports to the database
+                </label>
+                <p className="mt-1.5 text-[13px] text-ink-3">
+                  On by default. Reports still save locally either way — this is an extra backup, not the only copy.
+                </p>
+              </div>
+              <div>
+                <Field
+                  label="Database connection string"
+                  htmlFor="dbConnectionString"
+                  hint="A Postgres connection string, e.g. from a free Neon project (neon.tech). Leave blank to keep the saved one."
+                >
+                  <input
+                    id="dbConnectionString"
+                    name="dbConnectionString"
+                    type="password"
+                    autoComplete="off"
+                    className={inputClass}
+                    placeholder={hasDbConnectionString ? "Saved" : "postgresql://user:password@host/dbname?sslmode=require"}
+                  />
+                </Field>
+                {hasDbConnectionString && (
+                  <label className="mt-2 flex items-center gap-2 text-sm text-ink">
+                    <input type="checkbox" name="clearDbConnectionString" className={checkClass} />
+                    Remove the saved connection string
+                  </label>
+                )}
+              </div>
+            </div>
+          </ActionForm>
+
+          <div className="mt-5 flex flex-wrap items-center gap-2 border-t border-line pt-4 text-[13px] text-ink-2">
+            {!sync.configured ? (
+              <Badge tone="neutral">Not set up</Badge>
+            ) : !sync.enabled ? (
+              <Badge tone="neutral">Off</Badge>
+            ) : sync.error ? (
+              <>
+                <Badge tone="danger">Problem</Badge>
+                <span>{sync.error}</span>
+              </>
+            ) : (
+              <>
+                <Badge tone="success">Connected</Badge>
+                <span className="tabular-nums">
+                  {sync.lastSyncAt ? `Last synced ${new Date(sync.lastSyncAt).toLocaleTimeString()}` : "Waiting for the first report"}
+                </span>
+              </>
+            )}
+            {sync.configured && sync.pending > 0 && (
+              <Badge tone="warning">
+                {sync.pending} {sync.pending === 1 ? "report" : "reports"} not yet synced
+              </Badge>
+            )}
+          </div>
+
+          {hasDbConnectionString && (
+            <div className="mt-4">
+              <ActionForm action={testDbConnection} submitLabel="Test connection" submitVariant="secondary" pendingLabel="Testing…">
+                <></>
+              </ActionForm>
+            </div>
+          )}
         </Card>
       </div>
     </Container>

@@ -15,6 +15,8 @@ interface Row {
   required: boolean;
   /** Raw textarea text, kept separate so trailing newlines survive while typing. */
   optionsText: string;
+  /** Only used when type === "parts": the id of an earlier "choice" row this field reacts to. */
+  linkedQuestionId?: string;
 }
 
 function newId() {
@@ -36,6 +38,7 @@ export function QuestionEditor({ initial }: { initial: Question[] }) {
       type: q.type,
       required: q.required,
       optionsText: q.options.join("\n"),
+      linkedQuestionId: q.linkedQuestionId,
     })),
   );
   const uid = useId();
@@ -65,6 +68,7 @@ export function QuestionEditor({ initial }: { initial: Question[] }) {
       type: r.type,
       required: r.required,
       options: r.type === "choice" ? parseOptions(r.optionsText) : [],
+      linkedQuestionId: r.type === "parts" ? r.linkedQuestionId : undefined,
     })),
   );
 
@@ -140,6 +144,48 @@ export function QuestionEditor({ initial }: { initial: Question[] }) {
                     </Field>
                   </div>
                 )}
+
+                {row.type === "parts" && (() => {
+                  const eligible = rows
+                    .slice(0, i)
+                    .filter((r) => r.type === "choice" && r.id !== row.id);
+                  return (
+                    <div className="mt-3">
+                      <Field
+                        label="Show after this question is answered"
+                        htmlFor={`${base}-linked`}
+                        hint={
+                          eligible.length === 0
+                            ? "Add a multiple-choice question above this one, then come back and link it here."
+                            : undefined
+                        }
+                      >
+                        <select
+                          id={`${base}-linked`}
+                          className={selectClass}
+                          value={eligible.length === 0 ? "" : row.linkedQuestionId ?? ""}
+                          disabled={eligible.length === 0}
+                          onChange={(e) => update(row.id, { linkedQuestionId: e.target.value || undefined })}
+                        >
+                          {eligible.length === 0 ? (
+                            <option value="">Add a multiple-choice question first</option>
+                          ) : (
+                            <>
+                              <option value="" disabled>
+                                Choose a question
+                              </option>
+                              {eligible.map((r) => (
+                                <option key={r.id} value={r.id}>
+                                  {r.label || "Untitled question"}
+                                </option>
+                              ))}
+                            </>
+                          )}
+                        </select>
+                      </Field>
+                    </div>
+                  );
+                })()}
 
                 <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
                   <label htmlFor={`${base}-required`} className="inline-flex items-center gap-2 text-sm text-ink">

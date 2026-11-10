@@ -4,5 +4,7 @@ export async function register() {
     startQueueMonitor();
     const { startRobotLogMonitor } = await import("./lib/robot-logs");
     startRobotLogMonitor();
+    const { startSyncMonitor } = await import("./lib/sync");
+    startSyncMonitor();
   }
 }

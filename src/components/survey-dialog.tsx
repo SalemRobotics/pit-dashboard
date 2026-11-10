@@ -4,7 +4,7 @@ import { CheckCircle2, ClipboardList, X } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { submitSurvey } from "@/app/actions";
-import type { Question } from "@/lib/types";
+import type { PartsTags, Question } from "@/lib/types";
 import { ActionForm } from "./action-form";
 import { buttonClass, type ButtonSize, type ButtonVariant } from "./button-class";
 import { SurveyFields } from "./survey-fields";
@@ -16,12 +16,14 @@ import { EmptyState } from "./ui";
  */
 export function SurveyDialog({
   questions,
+  partsTags,
   eventName,
   label,
   variant = "primary",
   size = "md",
 }: {
   questions: Question[];
+  partsTags: PartsTags;
   eventName?: string;
   label: string;
   variant?: ButtonVariant;
@@ -121,7 +123,7 @@ export function SurveyDialog({
                 pendingLabel="Sending…"
                 onSuccess={handleSent}
               >
-                <SurveyFields questions={questions} />
+                <SurveyFields questions={questions} partsTags={partsTags} />
               </ActionForm>
             )}
           </div>

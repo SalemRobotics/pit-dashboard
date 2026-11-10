@@ -8,7 +8,7 @@ import { buttonClass } from "@/components/button-class";
 import { Badge, EmptyState } from "@/components/ui";
 import { RobotLogsPanel } from "@/components/robot-logs-panel";
 import { SurveyDialog } from "@/components/survey-dialog";
-import { LAYOUT_LIMITS, type Layout, type Question, type StreamStatus } from "@/lib/types";
+import { LAYOUT_LIMITS, type Layout, type PartsTags, type Question, type StreamStatus } from "@/lib/types";
 import { saveLayout } from "./actions";
 
 const HANDLE = 12;
@@ -185,6 +185,7 @@ export function Display({
   nexusUrl,
   initialLayout,
   questions,
+  partsTags,
   eventName,
 }: {
   initialStreamUrl: string;
@@ -193,6 +194,7 @@ export function Display({
   nexusUrl: string;
   initialLayout: Layout;
   questions: Question[];
+  partsTags: PartsTags;
   eventName: string;
 }) {
   const [stream, setStream] = useState({
@@ -411,7 +413,13 @@ export function Display({
         <Panel title="Pit repair" className="min-h-48 md:min-h-0 md:flex-[2]">
           <div className="flex h-full flex-col items-start justify-center gap-3 p-4">
             <p className="text-[13px] text-ink-2">Something broken or needs work? Tell the pit crew so it gets fixed.</p>
-            <SurveyDialog questions={questions} eventName={eventName} label="Report a repair" size="lg" />
+            <SurveyDialog
+              questions={questions}
+              partsTags={partsTags}
+              eventName={eventName}
+              label="Report a repair"
+              size="lg"
+            />
             <Link href="/survey/responses" className={buttonClass({ variant: "ghost", size: "sm" })}>
               View reports
             </Link>

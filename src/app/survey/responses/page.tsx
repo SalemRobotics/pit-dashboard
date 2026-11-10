@@ -5,7 +5,7 @@ import { ActionForm } from "@/components/action-form";
 import { Badge, Card, Container, EmptyState, PageHeader } from "@/components/ui";
 import { clearSurveyResponses } from "@/app/actions";
 import { SurveyDialog } from "@/components/survey-dialog";
-import { readResponses, readSettings } from "@/lib/store";
+import { readPartsTags, readResponses, readSettings } from "@/lib/store";
 
 export const metadata = { title: "Repair reports" };
 
@@ -13,7 +13,7 @@ const timeFormat: Intl.DateTimeFormatOptions = { month: "short", day: "numeric",
 
 export default async function ResponsesPage() {
   await connection();
-  const [responses, settings] = await Promise.all([readResponses(), readSettings()]);
+  const [responses, settings, partsTags] = await Promise.all([readResponses(), readSettings(), readPartsTags()]);
   const n = responses.length;
 
   return (
@@ -29,7 +29,12 @@ export default async function ResponsesPage() {
                 Export CSV
               </a>
             )}
-            <SurveyDialog questions={settings.questions} eventName={settings.eventName} label="New report" />
+            <SurveyDialog
+              questions={settings.questions}
+              partsTags={partsTags}
+              eventName={settings.eventName}
+              label="New report"
+            />
           </>
         }
       />
@@ -41,7 +46,12 @@ export default async function ResponsesPage() {
               title="No repair reports yet"
               description="Reports sent from the survey show up here."
               action={
-                <SurveyDialog questions={settings.questions} eventName={settings.eventName} label="Send a report" />
+                <SurveyDialog
+                  questions={settings.questions}
+                  partsTags={partsTags}
+                  eventName={settings.eventName}
+                  label="Send a report"
+                />
               }
             />
           ) : (
@@ -53,7 +63,7 @@ export default async function ResponsesPage() {
                       Received
                     </th>
                     <th scope="col" className="border-b border-line px-5 py-2.5 font-medium md:sticky md:top-14 bg-surface-2">
-                      From
+                      Name
                     </th>
                     <th scope="col" className="border-b border-line px-5 py-2.5 font-medium md:sticky md:top-14 bg-surface-2">
                       Report

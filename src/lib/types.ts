@@ -1,4 +1,4 @@
-export type QuestionType = "text" | "longtext" | "yesno" | "choice";
+export type QuestionType = "text" | "longtext" | "yesno" | "choice" | "parts";
 
 export interface Question {
   id: string;
@@ -7,7 +7,20 @@ export interface Question {
   required: boolean;
   /** Only used when type === "choice". */
   options: string[];
+  /**
+   * Only used when type === "parts": the id of another question (must be type "choice") whose
+   * answer this field reacts to. The parts field only appears once that question is answered, and
+   * its tag suggestions are scoped to the chosen option (see PartsTags).
+   */
+  linkedQuestionId?: string;
 }
+
+/**
+ * Tag vocabulary for "parts" questions, so previously-typed part names are offered as suggestions
+ * next time: partsTags[linkedQuestionId][subsystemValue] = ["roller", "belt", ...]. Grows as new
+ * tags are typed on submission; admins can prune stray/misspelled entries from Settings.
+ */
+export type PartsTags = Record<string, Record<string, string[]>>;
 
 /** Percentages: how much of the display the stream column / top row take up. */
 export interface Layout {
@@ -47,6 +60,10 @@ export interface Settings {
   robotWpilogDir: string;
   /** Remote directory to pull .hoot files from. Blank = skip. */
   robotHootLogDir: string;
+  /** Mirror survey reports to a Postgres database (e.g. Neon) in the background for visualization/history. */
+  syncEnabled: boolean;
+  /** Postgres connection string, e.g. a Neon one (secret: server-side only, never send to the client). */
+  dbConnectionString: string;
 }
 
 export const TEAM_NUMBER = 6324;
@@ -69,6 +86,22 @@ export interface SurveyResponse {
   submittedBy: string;
   eventName: string;
   answers: { label: string; value: string }[];
+  /**
+   * ISO time this response was last confirmed written to the sync database, or null/absent if it
+   * hasn't been yet. Local-only bookkeeping for the background sync job; never shown to the user.
+   */
+  syncedAt?: string | null;
+}
+
+/** What the background Neon/Postgres sync job currently knows. Safe to send to the client. */
+export interface SyncStatus {
+  configured: boolean;
+  enabled: boolean;
+  /** How many saved reports haven't been confirmed synced yet. */
+  pending: number;
+  /** ISO time of the last successful sync (of any row), or null if none yet. */
+  lastSyncAt: string | null;
+  error: string | null;
 }
 
 export const LAYOUT_LIMITS = {
@@ -81,7 +114,10 @@ export const QUESTION_TYPE_LABELS: Record<QuestionType, string> = {
   longtext: "Long answer",
   yesno: "Yes / no",
   choice: "Multiple choice",
+  parts: "Parts (tags)",
 };
+
+export const PARTS_LIMITS = { maxTags: 15, maxTagLength: 40 } as const;
 
 /** What the background robot-log monitor currently knows. Safe to send to the client. */
 export interface RobotLogState {
@@ -93,9 +129,9 @@ export interface RobotLogState {
 }
 
 /**
- * The pit repair survey always asks for the reporter's name as its own fixed field
- * (see SurveyFields' hardcoded "Your name (optional)" input, which posts as
- * `submittedBy` rather than a `q_<id>` question). The question editor in Settings
+ * The pit repair survey always asks for the reporter's name as its own fixed, required field
+ * (see SurveyFields' hardcoded "Your name" input, which posts as `submittedBy` rather than a
+ * `q_<id>` question). The question editor in Settings
  * only edits `Question[]`, so it has no way to know about that fixed field. Without
  * this check, an admin can add a configurable question that also asks for a name,
  * producing two "name" fields in the survey while Settings only shows the one they

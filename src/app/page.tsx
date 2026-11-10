@@ -1,11 +1,11 @@
 import { connection } from "next/server";
 import { getStreamStatus } from "@/lib/stream-detect";
-import { readSettings } from "@/lib/store";
+import { readPartsTags, readSettings } from "@/lib/store";
 import { Display } from "./display";
 
 export default async function Home() {
   await connection();
-  const [settings, stream] = await Promise.all([readSettings(), getStreamStatus()]);
+  const [settings, stream, partsTags] = await Promise.all([readSettings(), getStreamStatus(), readPartsTags()]);
   return (
     <Display
       initialStreamUrl={stream.url}
@@ -14,6 +14,7 @@ export default async function Home() {
       nexusUrl={settings.nexusUrl}
       initialLayout={settings.layout}
       questions={settings.questions}
+      partsTags={partsTags}
       eventName={settings.eventName}
     />
   );
