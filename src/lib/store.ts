@@ -1,12 +1,13 @@
 import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import path from "node:path";
-import { LAYOUT_LIMITS, PARTS_LIMITS, type Layout, type PartsTags, type Question, type Settings, type SurveyResponse } from "./types";
+import { LAYOUT_LIMITS, PARTS_LIMITS, type Batteries, type Layout, type PartsTags, type Question, type Settings, type SurveyResponse } from "./types";
 
 // The systemd service points this at /var/lib/pit-display so data survives redeploys.
 const DATA_DIR = process.env.PIT_DATA_DIR ?? path.join(process.cwd(), "data");
 const SETTINGS_FILE = path.join(DATA_DIR, "settings.json");
 const RESPONSES_FILE = path.join(DATA_DIR, "survey-responses.json");
 const PARTS_TAGS_FILE = path.join(DATA_DIR, "parts-tags.json");
+const BATTERIES_FILE = path.join(DATA_DIR, "batteries.json");
 export const LOGS_DIR = path.join(DATA_DIR, "logs");
 
 export const DEFAULT_QUESTIONS: Question[] = [
@@ -132,6 +133,15 @@ export async function readPartsTags(): Promise<PartsTags> {
 
 export async function writePartsTags(tags: PartsTags) {
   await writeJson(PARTS_TAGS_FILE, tags);
+}
+
+export async function readBatteries(): Promise<Batteries> {
+  const stored = await readJson<Batteries>(BATTERIES_FILE);
+  return stored && typeof stored === "object" && !Array.isArray(stored) ? stored : {};
+}
+
+export async function writeBatteries(batteries: Batteries) {
+  await writeJson(BATTERIES_FILE, batteries);
 }
 
 /** Case-insensitively merges newly-typed tags into the vocabulary for (linkedQuestionId, value). */

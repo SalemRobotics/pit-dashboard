@@ -74,9 +74,9 @@ export function ClockWidget({ clockFormat }: { clockFormat: ClockFormat }) {
         aria-expanded={open}
         aria-controls={open ? popoverId : undefined}
         aria-label={mounted ? `Clock, ${timeText}. Open timer` : "Clock. Open timer"}
-        className="inline-flex h-9 items-center gap-2 rounded-control px-2.5 text-sm font-medium text-white hover:bg-white/10"
+        className="inline-flex h-10 items-center gap-2 rounded-control px-2.5 text-xl font-semibold text-white hover:bg-white/10 md:h-12 md:gap-2.5 md:text-4xl"
       >
-        <Clock className="size-4" aria-hidden />
+        <Clock className="size-5 md:size-7" aria-hidden />
         <span className="tabular inline-block min-w-[4.5ch] text-right">{timeText}</span>
       </button>
 

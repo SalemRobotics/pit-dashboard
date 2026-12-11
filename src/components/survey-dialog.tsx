@@ -2,7 +2,7 @@
 
 import { CheckCircle2, ClipboardList, X } from "lucide-react";
 import Link from "next/link";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type RefObject } from "react";
 import { submitSurvey } from "@/app/actions";
 import type { PartsTags, Question } from "@/lib/types";
 import { ActionForm } from "./action-form";
@@ -21,6 +21,7 @@ export function SurveyDialog({
   label,
   variant = "primary",
   size = "md",
+  anchorRef,
 }: {
   questions: Question[];
   partsTags: PartsTags;
@@ -28,6 +29,7 @@ export function SurveyDialog({
   label: string;
   variant?: ButtonVariant;
   size?: ButtonSize;
+  anchorRef?: RefObject<HTMLElement | null>;
 }) {
   const dialogRef = useRef<HTMLDialogElement>(null);
   const [open, setOpen] = useState(false);
@@ -40,6 +42,28 @@ export function SurveyDialog({
     if (open && !dialog.open) dialog.showModal();
     if (!open && dialog.open) dialog.close();
   }, [open]);
+
+  useEffect(() => {
+    const dialog = dialogRef.current;
+    const anchor = anchorRef?.current;
+    if (!open || !dialog || !anchor) return;
+    const wide = window.matchMedia("(min-width: 768px)");
+    const place = () => {
+      const r = anchor.getBoundingClientRect();
+      dialog.style.cssText = wide.matches
+        ? `margin:0;inset:${r.top}px auto auto ${r.left}px;width:${r.width}px;height:${r.height}px;max-width:none;max-height:none`
+        : "";
+    };
+    place();
+    const observer = new ResizeObserver(place);
+    observer.observe(anchor);
+    window.addEventListener("resize", place);
+    return () => {
+      observer.disconnect();
+      window.removeEventListener("resize", place);
+      dialog.style.cssText = "";
+    };
+  }, [open, anchorRef]);
 
   useEffect(() => () => void (sentTimer.current && clearTimeout(sentTimer.current)), []);
 
@@ -77,7 +101,7 @@ export function SurveyDialog({
         aria-labelledby="survey-title"
         // Escape and the close button both end up here; keep React state in sync.
         onClose={() => setOpen(false)}
-        className="m-auto max-h-[92dvh] w-[min(94vw,40rem)] animate-pop-in overflow-y-auto rounded-panel border border-line bg-surface text-ink shadow-pop backdrop:bg-black/60"
+        className="m-auto max-h-[92dvh] w-[min(94vw,40rem)] animate-pop-in overflow-y-auto rounded-panel border border-line bg-surface text-ink shadow-pop backdrop:bg-black/20"
       >
         {open && (
           <div className="p-6">

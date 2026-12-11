@@ -23,6 +23,21 @@ export function formatClock(ms: number, format: ClockFormat) {
   }).format(ms);
 }
 
+const rtf = new Intl.RelativeTimeFormat("en", { numeric: "auto" });
+
+export function formatRelative(ms: number, now: number) {
+  const s = Math.round((ms - now) / 1000);
+  const abs = Math.abs(s);
+  if (abs < 45) return "just now";
+  if (abs < 3600) return rtf.format(Math.round(s / 60), "minute");
+  if (abs < 86400) return rtf.format(Math.round(s / 3600), "hour");
+  return rtf.format(Math.round(s / 86400), "day");
+}
+
+export function formatTime(ms: number) {
+  return new Intl.DateTimeFormat("en-US", { hour: "numeric", minute: "2-digit" }).format(ms);
+}
+
 /** 04:32, or 1:04:32 for an hour or more. */
 export function formatRemaining(ms: number) {
   const total = Math.max(0, Math.ceil(ms / 1000));

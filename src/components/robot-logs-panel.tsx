@@ -55,7 +55,7 @@ export function RobotLogsPanel() {
     );
 
   return (
-    <div className="flex h-full flex-col items-start justify-center gap-3 p-4" aria-live="polite">
+    <div className="flex h-full flex-col items-start justify-center gap-2 p-3" aria-live="polite">
       <p className="text-[13px] text-ink-2">Logs are pulled from the robot automatically once it is connected.</p>
       <div className="flex flex-wrap items-center gap-2">
         {badge}
@@ -65,6 +65,7 @@ export function RobotLogsPanel() {
         <p className="text-[13px] text-ink-3">
           Latest log: <span className="text-ink-2">{state.lastPulled.matchLabel ?? state.lastPulled.fileName}</span>{" "}
           <span className="tabular-nums">({new Date(state.lastPulled.pulledAt).toLocaleTimeString()})</span>
+          {state.battery != null && <span className="tabular-nums"> · Battery {state.battery}</span>}
         </p>
       )}
     </div>

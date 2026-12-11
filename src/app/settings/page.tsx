@@ -119,9 +119,9 @@ export default async function SettingsPage() {
                 />
               </Field>
               <Field
-                label="Nexus URL"
+                label="Nexus link (optional)"
                 htmlFor="nexusUrl"
-                hint={'If the panel stays blank, the site may block embedding. Use "Open in new tab" on the display instead.'}
+                hint={'The Nexus panel builds itself from The Blue Alliance. This link is opened by "Open in new tab" on the display.'}
               >
                 <input
                   id="nexusUrl"

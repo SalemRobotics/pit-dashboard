@@ -1,8 +1,12 @@
+import { batteryForLog } from "@/lib/batteries";
 import { getRobotLogState, startRobotLogMonitor } from "@/lib/robot-logs";
+import { readBatteries } from "@/lib/store";
 
 export const dynamic = "force-dynamic";
 
-export function GET() {
+export async function GET() {
   startRobotLogMonitor();
-  return Response.json(getRobotLogState(), { headers: { "Cache-Control": "no-store" } });
+  const state = getRobotLogState();
+  const battery = state.lastPulled ? batteryForLog(await readBatteries(), state.lastPulled.fileName) : null;
+  return Response.json({ ...state, battery }, { headers: { "Cache-Control": "no-store" } });
 }

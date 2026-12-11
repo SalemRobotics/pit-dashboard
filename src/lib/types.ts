@@ -78,6 +78,46 @@ export interface QueueState {
   error: string | null;
   /** Our next match if Nexus has it queuing; null otherwise. */
   match: { label: string; alliance: Alliance } | null;
+  nexus: NexusSnapshot | null;
+}
+
+export interface Lineup {
+  alliance: Alliance;
+  partners: number[];
+  opponents: number[];
+}
+
+export interface NexusMatch extends Lineup {
+  key: string;
+  label: string;
+  status: string | null;
+  queueTime: number | null;
+  startTime: number | null;
+}
+
+export interface NexusSnapshot {
+  nowQueueing: string | null;
+  upcoming: NexusMatch[];
+  dataAsOf: number | null;
+}
+
+export interface BatteryEntry {
+  battery: number;
+  updatedAt: string;
+}
+
+export type Batteries = Record<string, BatteryEntry>;
+
+export interface BatteryMatch {
+  key: string;
+  label: string;
+  played: boolean;
+}
+
+export interface BatteryStatus {
+  matches: BatteryMatch[];
+  batteries: Batteries;
+  error: string | null;
 }
 
 export interface SurveyResponse {
@@ -106,7 +146,7 @@ export interface SyncStatus {
 
 export const LAYOUT_LIMITS = {
   streamWidth: { min: 25, max: 80, default: 62 },
-  streamHeight: { min: 30, max: 85, default: 72 },
+  streamHeight: { min: 30, max: 88, default: 80 },
 } as const;
 
 export const QUESTION_TYPE_LABELS: Record<QuestionType, string> = {
@@ -126,6 +166,7 @@ export interface RobotLogState {
   /** ISO time the robot was last successfully connected to. */
   lastSeen: string | null;
   lastPulled: { fileName: string; matchLabel: string | null; pulledAt: string } | null;
+  battery?: number | null;
 }
 
 /**
