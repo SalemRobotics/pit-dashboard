@@ -146,7 +146,7 @@ export interface SyncStatus {
 
 export const LAYOUT_LIMITS = {
   streamWidth: { min: 25, max: 80, default: 62 },
-  streamHeight: { min: 30, max: 85, default: 72 },
+  streamHeight: { min: 30, max: 88, default: 80 },
 } as const;
 
 export const QUESTION_TYPE_LABELS: Record<QuestionType, string> = {

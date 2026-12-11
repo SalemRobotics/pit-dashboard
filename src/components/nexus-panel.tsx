@@ -2,7 +2,6 @@
 
 import { CalendarX, CircleX, Radio, Settings } from "lucide-react";
 import Link from "next/link";
-import type { ReactNode } from "react";
 import { buttonClass } from "@/components/button-class";
 import { Badge, EmptyState, type BadgeTone } from "@/components/ui";
 import { TEAM_NUMBER, type Alliance, type NexusMatch, type QueueState } from "@/lib/types";
@@ -11,7 +10,6 @@ import { formatRelative, formatTime, useNow } from "@/lib/use-now";
 const UPCOMING_SHOWN = 5;
 
 const STATUS_TONES: Record<string, BadgeTone> = {
-  "Queuing soon": "neutral",
   "Now queuing": "warning",
   "On deck": "accent",
   "On field": "success",
@@ -83,7 +81,7 @@ function timing(m: NexusMatch, now: number): string | null {
 }
 
 function StatusBadge({ status, className }: { status: string | null; className?: string }) {
-  if (!status) return null;
+  if (!status || status === "Queuing soon") return null;
   return (
     <Badge tone={STATUS_TONES[status] ?? "neutral"} className={className}>
       {status}
@@ -91,9 +89,19 @@ function StatusBadge({ status, className }: { status: string | null; className?:
   );
 }
 
-function Teams({ teams, alliance, size }: { teams: number[]; alliance: Alliance; size: "lg" | "md" }) {
+function Teams({
+  teams,
+  alliance,
+  size,
+  label,
+}: {
+  teams: number[];
+  alliance: Alliance;
+  size: "lg" | "md";
+  label: string;
+}) {
   return (
-    <ul className={`@container grid grid-cols-3 ${size === "lg" ? "gap-1.5" : "gap-1"}`}>
+    <ul aria-label={label} className={`@container grid grid-cols-3 ${size === "lg" ? "gap-1.5" : "gap-1"}`}>
       {teams.map((t) => (
         <li
           key={t}
@@ -110,10 +118,6 @@ function Teams({ teams, alliance, size }: { teams: number[]; alliance: Alliance;
   );
 }
 
-function AllianceLabel({ children }: { children: ReactNode }) {
-  return <p className="mb-2 text-sm font-medium text-ink-3 @lg:text-lg">{children}</p>;
-}
-
 function NextMatch({ match, now }: { match: NexusMatch; now: number }) {
   const ours = match.alliance;
   const when = timing(match, now);
@@ -128,14 +132,8 @@ function NextMatch({ match, now }: { match: NexusMatch; now: number }) {
         {when && <p className="mt-2 text-xl font-semibold text-ink-2 tabular-nums @lg:text-3xl">{when}</p>}
       </div>
       <div className="grid grid-cols-2 gap-4 @lg:gap-6">
-        <div>
-          <AllianceLabel>Our alliance ({ours})</AllianceLabel>
-          <Teams teams={[TEAM_NUMBER, ...match.partners]} alliance={ours} size="lg" />
-        </div>
-        <div>
-          <AllianceLabel>Against ({other(ours)})</AllianceLabel>
-          <Teams teams={match.opponents} alliance={other(ours)} size="lg" />
-        </div>
+        <Teams teams={[TEAM_NUMBER, ...match.partners]} alliance={ours} size="lg" label="Our alliance" />
+        <Teams teams={match.opponents} alliance={other(ours)} size="lg" label="Against" />
       </div>
     </section>
   );
@@ -155,8 +153,8 @@ function LaterMatches({ matches, now }: { matches: NexusMatch[]; now: number }) 
               </p>
             </div>
             <div className="grid grid-cols-2 gap-4 @lg:gap-6">
-              <Teams teams={[TEAM_NUMBER, ...m.partners]} alliance={m.alliance} size="md" />
-              <Teams teams={m.opponents} alliance={other(m.alliance)} size="md" />
+              <Teams teams={[TEAM_NUMBER, ...m.partners]} alliance={m.alliance} size="md" label="Our alliance" />
+              <Teams teams={m.opponents} alliance={other(m.alliance)} size="md" label="Against" />
             </div>
           </li>
         ))}

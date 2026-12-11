@@ -2,7 +2,7 @@
 
 import { ExternalLink, MonitorOff, TriangleAlert } from "lucide-react";
 import Link from "next/link";
-import { useCallback, useEffect, useRef, useState, useTransition, type KeyboardEvent, type PointerEvent, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, useTransition, type KeyboardEvent, type PointerEvent, type ReactNode, type Ref } from "react";
 import { EmbedFrame } from "@/components/embed-frame";
 import { buttonClass } from "@/components/button-class";
 import { Badge, EmptyState } from "@/components/ui";
@@ -31,14 +31,17 @@ function Panel({
   actions,
   className = "",
   children,
+  ref,
 }: {
   title: string;
   actions?: ReactNode;
   className?: string;
   children: ReactNode;
+  ref?: Ref<HTMLElement>;
 }) {
   return (
     <section
+      ref={ref}
       className={`flex min-h-0 min-w-0 flex-col overflow-clip rounded-card border border-line bg-surface shadow-card ${className}`}
     >
       <div className="flex h-10 shrink-0 items-center justify-between gap-3 border-b border-line px-4">
@@ -208,6 +211,7 @@ export function Display({
   const layoutRef = useRef(layout);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const container = useRef<HTMLDivElement>(null);
+  const nexusPanel = useRef<HTMLElement>(null);
 
   useEffect(() => {
     let timerId: ReturnType<typeof setInterval> | null = null;
@@ -348,8 +352,9 @@ export function Display({
       </Panel>
 
       <Panel
+        ref={nexusPanel}
         title="Nexus"
-        className="min-h-96 shrink-0 md:col-start-3 md:row-start-1 md:min-h-0"
+        className="min-h-96 shrink-0 md:col-start-3 md:row-span-3 md:row-start-1 md:min-h-0"
         actions={
           nexusUrl ? (
             <a
@@ -367,30 +372,31 @@ export function Display({
         <NexusPanel state={queue} />
       </Panel>
 
-      <div className="flex shrink-0 flex-col gap-3 md:col-start-1 md:row-start-3 md:min-h-0 md:flex-row">
-        <Panel title="Pit repair" className="min-h-48 md:min-h-0 md:flex-[2]">
-          <div className="flex h-full flex-col items-start justify-center gap-3 p-4">
-            <p className="text-[13px] text-ink-2">Something broken or needs work? Tell the pit crew so it gets fixed.</p>
-            <SurveyDialog
-              questions={questions}
-              partsTags={partsTags}
-              eventName={eventName}
-              label="Report a repair"
-              size="lg"
-            />
-            <Link href="/survey/responses" className={buttonClass({ variant: "ghost", size: "sm" })}>
-              View reports
-            </Link>
+      <div className="grid shrink-0 gap-3 md:col-start-1 md:row-start-3 md:min-h-0 md:grid-cols-3">
+        <Panel title="Pit repair">
+          <div className="flex h-full flex-col justify-center gap-2 p-3">
+            <p className="text-[13px] text-ink-2">Something broken? Tell the pit crew.</p>
+            <div className="flex flex-wrap items-center gap-2">
+              <SurveyDialog
+                questions={questions}
+                partsTags={partsTags}
+                eventName={eventName}
+                label="Report a repair"
+                anchorRef={nexusPanel}
+              />
+              <Link href="/survey/responses" className={buttonClass({ variant: "secondary" })}>
+                View reports
+              </Link>
+            </div>
           </div>
         </Panel>
-        <Panel title="Robot logs" className="min-h-48 md:min-h-0 md:flex-[3]">
+        <Panel title="Battery log">
+          <BatteryPanel nextMatchKey={queue?.nexus?.upcoming[0]?.key ?? null} />
+        </Panel>
+        <Panel title="Robot logs">
           <RobotLogsPanel />
         </Panel>
       </div>
-
-      <Panel title="Battery log" className="min-h-64 shrink-0 md:col-start-3 md:row-start-3 md:min-h-0">
-        <BatteryPanel nextMatchKey={queue?.nexus?.upcoming[0]?.key ?? null} />
-      </Panel>
 
       <Handle
         kind="x"
@@ -409,7 +415,7 @@ export function Display({
         label="Resize stream height"
         value={h}
         limits={LAYOUT_LIMITS.streamHeight}
-        className="col-span-3 col-start-1 row-start-2"
+        className="col-start-1 row-start-2"
         onDragStart={() => setDragging("y")}
         onDragMove={(x, y) => dragTo({ y: true }, x, y)}
         onDragEnd={end}
