@@ -103,16 +103,20 @@ const badgeTones = {
   accent: "bg-accent-soft text-accent-ink ring-accent/25",
 };
 
+export type BadgeTone = keyof typeof badgeTones;
+
 export function Badge({
   tone = "neutral",
+  className = "h-[22px] px-2.5 text-xs",
   children,
 }: {
-  tone?: keyof typeof badgeTones;
+  tone?: BadgeTone;
+  className?: string;
   children: ReactNode;
 }) {
   return (
     <span
-      className={`inline-flex h-[22px] items-center rounded-full px-2.5 text-xs font-medium ring-1 ring-inset ${badgeTones[tone]}`}
+      className={`inline-flex items-center rounded-full font-medium ring-1 ring-inset ${badgeTones[tone]} ${className}`}
     >
       {children}
     </span>

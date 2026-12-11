@@ -96,6 +96,10 @@ export async function getEvent(eventKey: string, apiKey: string): Promise<TbaEve
 
 export interface TbaMatchSimple {
   key: string;
+  comp_level: string;
+  set_number: number;
+  match_number: number;
+  actual_time: number | null;
   alliances: {
     red: { team_keys: string[] };
     blue: { team_keys: string[] };

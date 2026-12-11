@@ -7,8 +7,10 @@ import {
   addPartsTags,
   clampLayout,
   deletePartsTag as deletePartsTagFromStore,
+  readBatteries,
   readResponses,
   readSettings,
+  writeBatteries,
   writeResponses,
   writeSettings,
 } from "@/lib/store";
@@ -75,6 +77,20 @@ export async function saveClockSettings(_prev: ActionState, fd: FormData): Promi
   await writeSettings({ ...(await readSettings()), clockFormat, alarmVolume: volume });
   revalidatePath("/", "layout");
   return ok("Clock and alarm settings saved.");
+}
+
+export async function logBattery(_prev: ActionState, fd: FormData): Promise<ActionState> {
+  const matchKey = str(fd.get("matchKey"));
+  const label = str(fd.get("matchLabel")).slice(0, 20) || matchKey;
+  const battery = Number(fd.get("battery"));
+  if (!/^[a-z0-9]+_[a-z0-9]+$/.test(matchKey)) return fail("Pick a match.");
+  if (!Number.isInteger(battery) || battery < 1 || battery > 12) return fail("Pick a battery from 1 to 12.");
+  const batteries = await readBatteries();
+  const existing = batteries[matchKey];
+  if (existing && existing.battery !== battery && fd.get("overwrite") !== "1")
+    return fail(`${label} already has battery ${existing.battery}. Confirm you're changing it to overwrite.`);
+  await writeBatteries({ ...batteries, [matchKey]: { battery, updatedAt: new Date().toISOString() } });
+  return ok(`Battery ${battery} logged for ${label}.`);
 }
 
 /** Called directly from the display when a panel divider is dragged. */

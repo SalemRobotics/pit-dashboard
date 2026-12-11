@@ -65,6 +65,7 @@ export function RobotLogsPanel() {
         <p className="text-[13px] text-ink-3">
           Latest log: <span className="text-ink-2">{state.lastPulled.matchLabel ?? state.lastPulled.fileName}</span>{" "}
           <span className="tabular-nums">({new Date(state.lastPulled.pulledAt).toLocaleTimeString()})</span>
+          {state.battery != null && <span className="tabular-nums"> · Battery {state.battery}</span>}
         </p>
       )}
     </div>

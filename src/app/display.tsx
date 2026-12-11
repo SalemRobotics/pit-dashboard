@@ -1,14 +1,17 @@
 "use client";
 
-import { BatteryCharging, ExternalLink, MonitorOff, RotateCw, TriangleAlert } from "lucide-react";
+import { ExternalLink, MonitorOff, TriangleAlert } from "lucide-react";
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState, useTransition, type KeyboardEvent, type PointerEvent, type ReactNode } from "react";
 import { EmbedFrame } from "@/components/embed-frame";
 import { buttonClass } from "@/components/button-class";
 import { Badge, EmptyState } from "@/components/ui";
+import { BatteryPanel } from "@/components/battery-panel";
+import { NexusPanel } from "@/components/nexus-panel";
 import { RobotLogsPanel } from "@/components/robot-logs-panel";
 import { SurveyDialog } from "@/components/survey-dialog";
-import { LAYOUT_LIMITS, type Layout, type PartsTags, type Question, type StreamStatus } from "@/lib/types";
+import { LAYOUT_LIMITS, type Layout, type PartsTags, type QueueState, type Question, type StreamStatus } from "@/lib/types";
+import { usePolled } from "@/lib/use-polled";
 import { saveLayout } from "./actions";
 
 const HANDLE = 12;
@@ -86,7 +89,7 @@ function EmbedBody({
       fallback={
         <EmptyState
           icon={TriangleAlert}
-          title={`Can't show this ${title === "Nexus" ? "view" : "stream"}`}
+          title="Can't show this stream"
           description="The link isn't one we can embed. Check it in settings."
           action={<SettingsLink />}
         />
@@ -172,11 +175,7 @@ function Handle({
 }
 
 const STREAM_REFRESH_MS = 5 * 60 * 1000;
-// Nexus's own app occasionally navigates itself back to its home page (e.g. after a brief network
-// drop or websocket reconnect) — nothing in our code triggers it, and the iframe is cross-origin so
-// we can't tell when it happens. Periodically forcing a clean reload back to the configured URL caps
-// how long the panel can be stuck on the wrong page.
-const NEXUS_REFRESH_MS = 10 * 60 * 1000;
+const QUEUE_REFRESH_MS = 3000;
 
 export function Display({
   initialStreamUrl,
@@ -204,9 +203,7 @@ export function Display({
   });
   const [layout, setLayout] = useState<Layout>(() => clampLayout(initialLayout));
   const [dragging, setDragging] = useState<Dragging>(null);
-  // Bumping this remounts the Nexus iframe, forcing it to reload the configured URL from scratch.
-  const [nexusReloadKey, setNexusReloadKey] = useState(0);
-  const reloadNexus = useCallback(() => setNexusReloadKey((k) => k + 1), []);
+  const { data: queue } = usePolled<QueueState>("/api/queue-status", QUEUE_REFRESH_MS);
   const [, startTransition] = useTransition();
   const layoutRef = useRef(layout);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -251,34 +248,6 @@ export function Display({
       document.removeEventListener("visibilitychange", onVisibility);
     };
   }, []);
-
-  useEffect(() => {
-    if (!nexusUrl) return;
-    let timerId: ReturnType<typeof setInterval> | null = null;
-    const stop = () => {
-      if (timerId) clearInterval(timerId);
-      timerId = null;
-    };
-    const start = () => {
-      stop();
-      timerId = setInterval(reloadNexus, NEXUS_REFRESH_MS);
-    };
-    const onVisibility = () => {
-      // Also recover right away when the kiosk screen wakes back up, in case it drifted while hidden.
-      if (document.visibilityState === "visible") {
-        reloadNexus();
-        start();
-      } else {
-        stop();
-      }
-    };
-    if (document.visibilityState === "visible") start();
-    document.addEventListener("visibilitychange", onVisibility);
-    return () => {
-      stop();
-      document.removeEventListener("visibilitychange", onVisibility);
-    };
-  }, [nexusUrl, reloadNexus]);
 
   const persist = useCallback(() => {
     if (timer.current) clearTimeout(timer.current);
@@ -383,30 +352,19 @@ export function Display({
         className="min-h-96 shrink-0 md:col-start-3 md:row-start-1 md:min-h-0"
         actions={
           nexusUrl ? (
-            <div className="flex items-center gap-1">
-              <button
-                type="button"
-                aria-label="Reload Nexus"
-                title="If Nexus has wandered back to its home page, this brings it back to the configured view."
-                onClick={reloadNexus}
-                className={buttonClass({ variant: "ghost", size: "sm", className: "!px-2" })}
-              >
-                <RotateCw className="size-4" aria-hidden />
-              </button>
-              <a
-                href={nexusUrl}
-                target="_blank"
-                rel="noreferrer"
-                className={buttonClass({ variant: "ghost", size: "sm", className: "-mr-2" })}
-              >
-                <ExternalLink className="size-4" aria-hidden />
-                Open in new tab
-              </a>
-            </div>
+            <a
+              href={nexusUrl}
+              target="_blank"
+              rel="noreferrer"
+              className={buttonClass({ variant: "ghost", size: "sm", className: "-mr-2" })}
+            >
+              <ExternalLink className="size-4" aria-hidden />
+              Open in new tab
+            </a>
           ) : undefined
         }
       >
-        <EmbedBody key={nexusReloadKey} url={nexusUrl} title="Nexus" missingTitle="No Nexus view configured" inert={inert} />
+        <NexusPanel state={queue} />
       </Panel>
 
       <div className="flex shrink-0 flex-col gap-3 md:col-start-1 md:row-start-3 md:min-h-0 md:flex-row">
@@ -430,12 +388,8 @@ export function Display({
         </Panel>
       </div>
 
-      <Panel title="Batteries" className="min-h-64 shrink-0 md:col-start-3 md:row-start-3 md:min-h-0">
-        <EmptyState
-          icon={BatteryCharging}
-          title="Battery tracking isn't set up yet"
-          description="Charge levels and swap times will show here once battery tracking is added."
-        />
+      <Panel title="Battery log" className="min-h-64 shrink-0 md:col-start-3 md:row-start-3 md:min-h-0">
+        <BatteryPanel nextMatchKey={queue?.nexus?.upcoming[0]?.key ?? null} />
       </Panel>
 
       <Handle
